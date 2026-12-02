@@ -8,6 +8,7 @@
         maxTextChars: 4000
         maxToolChars: 1500
         injectTrail: true
+        injectRecallHint: true
         trailRecentLines: 6
         skipTypes: []
         watchFiles: []

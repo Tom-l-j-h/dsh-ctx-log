@@ -1,6 +1,6 @@
 ﻿{
     "name":  "dsh-ctx-log",
-    "version":  "1.0.1",
+    "version":  "1.0.2",
     "description":  "DeepSeek Harness plugin: session context trail logger — daily JSONL of session events plus prompt injection, so details survive context compaction.",
     "type":  "module",
     "license":  "MIT",

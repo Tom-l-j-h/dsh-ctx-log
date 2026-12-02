@@ -30,6 +30,7 @@ const DEFAULTS = {
   maxTextChars: 4000,
   maxToolChars: 1500,
   injectTrail: true,
+  injectRecallHint: true, // 折叠路标：显式告诉模型摘要被节选、原始细节怎么回查（成本敏感场景可关）
   trailRecentLines: 6,
   skipTypes: [], // 例：['tool/call', 'tool/result'] 可显著降低落盘敏感度
   watchFiles: [], // 例：[{ path: '/path/to/notes.md', label: '笔记' }]，用于「信息新鲜度」
@@ -331,6 +332,9 @@ export function apply(ctx, config) {
             let out =
               `【上下文轨迹】本会话事件正全量落盘：\`${file}\`（本会话已记 ${counters.total} 条）。\n` +
               `用途：上下文被压缩或新会话丢失细节时，可直接 read 此文件回读原始记录（JSONL，每行一条：user/assistant/tool/turn 四类）。\n` +
+              (cfg.injectRecallHint === false
+                ? ''
+                : `折叠路标：摘要为节选（单条≤110字），工具输出与中间过程不入摘要；需原始细节时按 seq/关键词检索本日 JSONL。\n`) +
               `注意：原始轨迹只是线索，不是结论；需要长期保留的内容请另行沉淀到笔记/记忆文件。`
 
             const recent = getTrailSummary()

@@ -7,7 +7,7 @@
 //   - 除 Node 内置模块外只 import 仓库内的 ../index.js，不装依赖、不连网。
 //   - 不打印运行期路径 / 日志原文，避免把本机信息带进输出。
 //
-// 覆盖 8 组行为：落盘、注入、脱敏、新鲜度、噪声过滤、跨天摘要、skipTypes、成本测量。
+// 覆盖 9 组行为：落盘、注入、脱敏、新鲜度、噪声过滤、跨天摘要、skipTypes、成本测量、折叠路标开关。
 
 import assert from 'node:assert/strict'
 import {
@@ -200,6 +200,9 @@ cases.push({
       assert.ok(trail.includes(`ctx_${TODAY}.jsonl`), 'trail 应含当天日志文件名')
       assert.ok(trail.includes('本会话已记'), 'trail 应含「本会话已记」')
       assert.ok(trail.includes('本会话已记 1 条'), 'trail 应反映已记条数')
+      // 折叠路标：默认开启，显式说明摘要被节选、按 seq/关键词回查原始 JSONL
+      assert.ok(trail.includes('折叠路标'), '默认配置 trail 应含「折叠路标」')
+      assert.ok(trail.includes('seq'), '折叠路标应提示按 seq 检索')
 
       const clock = blockText(h.blocks, 'dsh-clock-now')
       assert.ok(clock.includes('【当前时间】'), 'clock 应含【当前时间】')
@@ -408,6 +411,43 @@ cases.push({
       full.estTokens >= 350 && full.estTokens <= 500,
       `500 行档 estTokens 应在 350–500（实测 ${full.estTokens}）`,
     )
+  },
+})
+
+// ── 9. 折叠路标开关 ───────────────────────────────────────────────────
+cases.push({
+  name: '折叠路标：默认注入单行「折叠路标」（≤70 字，位于用途与注意之间）；injectRecallHint:false 时不注入，其余照旧',
+  fn() {
+    // a) 默认 → 含路标，且位置在「用途」之后、「注意」之前（单行）
+    withCase((dir) => {
+      const h = makeCtx()
+      apply(h.ctx, { logDir: dir })
+      const trail = blockText(h.blocks, 'dsh-ctx-log-trail')
+      const lines = trail.split('\n')
+      const hintLines = lines.filter((l) => l.startsWith('折叠路标：'))
+      assert.equal(hintLines.length, 1, '默认应有且只有一行「折叠路标：」')
+      const hint = hintLines[0]
+      assert.ok(hint.length <= 70, `折叠路标应 ≤70 字（实测 ${hint.length}）`)
+      assert.ok(hint.includes('seq'), '路标应提示按 seq 检索')
+      const iPurpose = lines.findIndex((l) => l.startsWith('用途：'))
+      const iNote = lines.findIndex((l) => l.startsWith('注意：'))
+      assert.ok(iPurpose >= 0, '应有「用途：」行')
+      assert.ok(iNote > iPurpose, '「注意：」应在「用途：」之后')
+      assert.equal(iNote, iPurpose + 2, '路标应插在「用途」与「注意」之间（不挤行、不换行）')
+    })
+
+    // b) injectRecallHint:false → 不含该行；轨迹路径/用途/注意与两段注入照旧
+    withCase((dir) => {
+      const h = makeCtx()
+      apply(h.ctx, { logDir: dir, injectRecallHint: false })
+      const trail = blockText(h.blocks, 'dsh-ctx-log-trail')
+      assert.ok(!trail.includes('折叠路标'), '关闭后不应出现「折叠路标」')
+      assert.ok(!trail.includes('seq/关键词'), '关闭后不应出现按 seq/关键词回查的提示')
+      assert.ok(trail.includes(`ctx_${TODAY}.jsonl`), '关闭后轨迹路径仍应注入')
+      assert.ok(trail.includes('用途：'), '关闭后「用途」行仍应保留')
+      assert.ok(trail.includes('注意：'), '关闭后「注意」行仍应保留')
+      assert.equal(h.blocks.length, 2, '关闭路标不影响两段注入注册')
+    })
   },
 })
 

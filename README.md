@@ -21,7 +21,7 @@ Claude Code / Codex 有会话钩子可以把原始轨迹落盘；**DSH 没有内
 | # | 功能 | 说明 |
 |---|------|------|
 | 1 | **全量记录**（核心） | `session/event` → `user/message` / `assistant/message` / `tool/call` / `tool/result` / `turn/end` 五类逐条落盘，单条截断（默认 4000 字 / 1500 字）控制体积 |
-| 2 | **轨迹注入** | 每轮系统提示注入：轨迹文件绝对路径、本会话记录条数、最近 N 条（默认 6）用户/助手消息摘要（跨天自动回看上一天） |
+| 2 | **轨迹注入** | 每轮系统提示注入：轨迹文件绝对路径、本会话记录条数、最近 N 条（默认 6）用户/助手消息摘要（跨天自动回看上一天）；默认附一行**折叠路标**（摘要为节选、工具输出不入摘要、按 `seq`/关键词回查原始 JSONL），`injectRecallHint: false` 可关 |
 | 3 | **时间与新鲜度** | 每轮注入准确当前时间（避免一轮跑到一半不知道几点）；`watchFiles` 可监控关键文件 mtime，超 3 天标 ⏳、超 7 天标 ⚠️ 并提示"引用前先核实" |
 | 4 | **会话开始行** | `agent/created` → 记 `session/start` 一行（含来源与 cwd），便于事后按会话聚合 |
 
@@ -59,6 +59,7 @@ Claude Code / Codex 有会话钩子可以把原始轨迹落盘；**DSH 没有内
         maxTextChars: 4000         # 用户/助手消息单条上限
         maxToolChars: 1500         # 工具参数/结果单条上限
         injectTrail: true          # 是否注入轨迹路径与摘要
+        injectRecallHint: true     # 是否注入「折叠路标」（摘要为节选 + 回查指引），false 省约 61 字符/轮
         trailRecentLines: 6        # 摘要条数
         skipTypes: []              # 例：['tool/call','tool/result'] 可显著降低落盘敏感度
         watchFiles: []             # 例：[{ path: 'D:/notes/TODO.md', label: '笔记' }]
@@ -70,17 +71,18 @@ Claude Code / Codex 有会话钩子可以把原始轨迹落盘；**DSH 没有内
 | `maxTextChars` | `4000` | 用户/助手消息截断长度 |
 | `maxToolChars` | `1500` | 工具参数/结果截断长度 |
 | `injectTrail` | `true` | 关闭则只记录、不注入（系统提示保持干净） |
+| `injectRecallHint` | `true` | 在 trail 注入里加一行「折叠路标」：摘要为节选（单条 ≤110 字）、工具输出与中间过程不入摘要，需原始细节时按 `seq`/关键词检索本日 JSONL。关闭后成本回到 1.0.1 口径（省 61 字符/轮） |
 | `trailRecentLines` | `6` | 注入的最近消息条数 |
 | `skipTypes` | `[]` | 跳过的 session 事件类型（如只记对话不记工具） |
 | `watchFiles` | `[]` | 信息新鲜度监控：`[{ path, label }]`，按 mtime 提示多久没更新 |
 
 ## Cost / 成本
 
-每轮系统提示固定注入两段上下文：轨迹路径（+已记条数）与当前时间（+可选文件新鲜度），以及 `trailRecentLines` 条摘要。
-按 `evals/RESULTS.md` 的实测（chars÷1.6 代理估算）：常规规模每轮约 400 token；100 轮会话约 40,000 token。
-不需要注入时设 `injectTrail: false`，只落盘不占上下文。
+每轮系统提示固定注入两段上下文：轨迹路径（+已记条数，默认含折叠路标）与当前时间（+可选文件新鲜度），以及 `trailRecentLines` 条摘要。
+按 `evals/RESULTS.md` 的实测（chars÷1.6 代理估算）：常规规模每轮约 438 token；100 轮会话约 43,800 token。
+不需要注入时设 `injectTrail: false`，只落盘不占上下文；只想省掉折叠路标设 `injectRecallHint: false`（每轮 -61 字符 / -38 token，回到 1.0.1 成本）。
 
-> 实测口径：`trailRecentLines` 默认 6、`watchFiles` 为空。0 行日志（无摘要）约 186 token/轮，即固定开销；摘要固定取尾部 6 条，所以成本随 `trailRecentLines` 变化，不随日志体积线性增长。
+> 实测口径：`trailRecentLines` 默认 6、`watchFiles` 为空、`injectRecallHint` 默认 `true`。0 行日志（无摘要）358 chars ≈ 224 token/轮，即固定开销（其中折叠路标 61 chars ≈ 38 token）；摘要固定取尾部 6 条，所以成本随 `trailRecentLines` 变化，不随日志体积线性增长。
 
 ## ⚠️ 隐私与安全（必读）
 
